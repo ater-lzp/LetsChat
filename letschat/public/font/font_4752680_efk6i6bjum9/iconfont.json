@@ -1,0 +1,86 @@
+{
+  "id": "4752680",
+  "name": "LetsChat",
+  "font_family": "letschat",
+  "css_prefix_text": "letschat-",
+  "description": "web版即时通讯",
+  "glyphs": [
+    {
+      "icon_id": "1221498",
+      "name": "电话",
+      "font_class": "tel",
+      "unicode": "e61e",
+      "unicode_decimal": 58910
+    },
+    {
+      "icon_id": "1305090",
+      "name": "文件",
+      "font_class": "wenjian",
+      "unicode": "e631",
+      "unicode_decimal": 58929
+    },
+    {
+      "icon_id": "1305459",
+      "name": "大笑",
+      "font_class": "daxiao",
+      "unicode": "e63e",
+      "unicode_decimal": 58942
+    },
+    {
+      "icon_id": "11581390",
+      "name": "视频通话",
+      "font_class": "shipintonghua",
+      "unicode": "e70e",
+      "unicode_decimal": 59150
+    },
+    {
+      "icon_id": "23593899",
+      "name": "语音通话",
+      "font_class": "yuyintonghua1",
+      "unicode": "e642",
+      "unicode_decimal": 58946
+    },
+    {
+      "icon_id": "30124971",
+      "name": "视频通话",
+      "font_class": "video-call",
+      "unicode": "e6bb",
+      "unicode_decimal": 59067
+    },
+    {
+      "icon_id": "6865347",
+      "name": "设置",
+      "font_class": "shezhi",
+      "unicode": "e60f",
+      "unicode_decimal": 58895
+    },
+    {
+      "icon_id": "33648031",
+      "name": "Grinning-face-with-open-mouth (张嘴笑)",
+      "font_class": "a-Grinning-face-with-open-mouthzhangzuixiao",
+      "unicode": "e6ba",
+      "unicode_decimal": 59066
+    },
+    {
+      "icon_id": "77151",
+      "name": "朋友圈",
+      "font_class": "pengyouquan",
+      "unicode": "e600",
+      "unicode_decimal": 58880
+    },
+    {
+      "icon_id": "7366876",
+      "name": "消息",
+      "font_class": "xiaoxi",
+      "unicode": "e612",
+      "unicode_decimal": 58898
+    },
+    {
+      "icon_id": "9599390",
+      "name": "菜单图标-通讯录-选中",
+      "font_class": "caidantubiao-tongxunlu-xuanzhong",
+      "unicode": "e65e",
+      "unicode_decimal": 58974
+    }
+  ]
+}

@@ -1,0 +1,421 @@
+#!/usr/bin/env node
+
+/**
+ * Module dependencies.
+ */
+
+var app = require("../app");
+var debug = require("debug")("letschat-server:server");
+var http = require("http");
+const {
+  getUserById,
+  getUserByOutTradeNo,
+  updateUserOutTradeNoById,
+  updateUserOnlineStateById,
+  updateUserNoCodeById,
+  getUSerList,
+} = require("../model/query/user");
+const {
+  getUnReadContent,
+  insertContent,
+  updateContentReadFlagById,
+} = require("../model/query/content");
+
+const {
+  insertHistorySession,
+  getHistorySession,
+  getOneHistorySession,
+} = require("../model/query/historySession");
+const { nowTime } = require("../config");
+/**
+ * Get port from environment and store in Express.
+ */
+
+var port = normalizePort(process.env.PORT || "3000");
+app.set("port", port);
+
+/**
+ * Create HTTP server.
+ */
+
+var server = http.createServer(app);
+
+/**
+ * Listen on provided port, on all network interfaces.
+ */
+
+server.listen(port, "0.0.0.0");
+server.on("error", onError);
+server.on("listening", onListening);
+
+/**
+ * Normalize a port into a number, string, or false.
+ */
+
+function normalizePort(val) {
+  var port = parseInt(val, 10);
+
+  if (isNaN(port)) {
+    // named pipe
+    return val;
+  }
+
+  if (port >= 0) {
+    // port number
+    return port;
+  }
+
+  return false;
+}
+
+/**
+ * Event listener for HTTP server "error" event.
+ */
+
+function onError(error) {
+  if (error.syscall !== "listen") {
+    throw error;
+  }
+
+  var bind = typeof port === "string" ? "Pipe " + port : "Port " + port;
+
+  // handle specific listen errors with friendly messages
+  switch (error.code) {
+    case "EACCES":
+      console.error(bind + " requires elevated privileges");
+      process.exit(1);
+      break;
+    case "EADDRINUSE":
+      console.error(bind + " is already in use");
+      process.exit(1);
+      break;
+    default:
+      throw error;
+  }
+}
+
+/**
+ * Event listener for HTTP server "listening" event.
+ */
+
+function onListening() {
+  var addr = server.address();
+  var bind = typeof addr === "string" ? "pipe " + addr : "port " + addr.port;
+  debug("Listening on " + bind);
+  console.log("this server is runing at " + addr.address + ":" + addr.port);
+}
+
+const socket = require("socket.io");
+// ---sokiet.oi
+// 默认通讯服务器
+const io = socket(server, {
+  cors: {
+    origin: "*",
+  },
+});
+
+// 事件
+io.on("connection", function (socket) {
+  // 加入聊天
+  socket.on("joinChat", async (data) => {
+    try {
+      //若该用户已登陆，将旧设备登陆的用户强制下线
+      let queryResult = await getUserById(data.SendId);
+      if (
+        queryResult.state &&
+        queryResult.data.length > 0 &&
+        queryResult.data[0].OnlineState == "1"
+      ) {
+        socket.to(queryResult.data[0].OutTradeNo).emit("squeezeOut", {
+          noCode: queryResult.data[0].NoCode,
+        });
+      }
+      let queryResult2 = await updateUserOutTradeNoById(data.SendId, socket.id);
+      queryResult2 = await updateUserOnlineStateById(data.SendId, true);
+      queryResult2 = await updateUserNoCodeById(data.SendId, data.NoCode);
+      socket.emit("joinSuccess", {});
+    } catch (err) {
+      console.log(err.message);
+    }
+  });
+  //发送消息
+  socket.on("sendMsg", async (data) => {
+    try {
+      let queryResult = await getUserById(data.Conversition.ReciverId);
+      if (!queryResult.state) {
+        console.log("获取数据失败");
+        return;
+      }
+      let reciver = queryResult.data;
+      data.Conversition.State = 1; // 设置发送状态为成功
+      data.Conversition.CreateDateUtc = nowTime();
+      let result = await insertContent(data.Conversition); // 在数据库中先插入聊天内容
+      if (reciver.length > 0) {
+        socket.to(reciver[0].OutTradeNo).emit("reviceMsg", data.Conversition); // 推送
+      }
+      socket.emit("changMsgState", data.Conversition);
+      // 将发送者的会话存储到接收者的历史会话中
+      let queryResult2 = await getOneHistorySession(
+        data.ReciverId,
+        data.Sender.Id
+      );
+      if (queryResult2.state && queryResult2.data.length == 0) {
+        let historySession = {
+          FormId: data.Sender.Id,
+          Name: data.Sender.Name,
+          NickName: data.Sender.NickName,
+          PersonalitySign: data.Sender.PersonalitySign || null,
+          Mobile: data.Sender.Mobile || null,
+          Region: data.Sender.Region || null,
+          Avatar: data.Sender.Avatar,
+          Email: data.Sender.Email,
+          ById: data.ReciverId,
+        };
+        await insertHistorySession(historySession);
+        // 将该会话回复给对端用户
+        const result = await getOneHistorySession(
+          data.ReciverId,
+          data.Sender.Id
+        );
+        socket.to(reciver[0].OutTradeNo).emit("insertSession", result.data[0]);
+      }
+      // if (reciver[0].HistorySessionList != null) {
+      //   let historySessionList = JSON.parse(reciver[0].HistorySessionList);
+      //   let len = historySessionList.filter((x) => x.Id == data.Sender.Id)?.length ?? 0;
+      //   if (len === 0) {
+      //     data.Sender.HistorySessionList = "";
+      //     historySessionList.push(data.Sender);
+      //     updateHistorySessionListById(JSON.stringify(historySessionList), reciver[0].Id);
+      //   }
+      // } else {
+      //   let historySessionList = [];
+      //   data.Sender.HistorySessionList = "";
+      //   historySessionList.push(data.Sender);
+      //   updateHistorySessionListById(JSON.stringify(historySessionList), reciver[0].Id);
+      // }
+    } catch (err) {
+      console.log(err.message);
+    }
+  });
+  // 发布社区帖子
+  socket.on("sendCommunity", async (data) => {
+    const { id, content } = data;
+    try {
+      const arr = [];
+      async function getList(id, pageIndex, pageSize) {
+        const res = await getUSerList(id,'', pageIndex, pageSize);
+        if (res.state) {
+          arr.push(...res.data);
+          if (res.data.length == pageSize) {
+            pageIndex++;
+            getList(id, pageIndex, pageSize);
+          }
+        }
+      }
+      await getList(id, 1, 10);
+      arr.forEach(async(item) => {
+        const res = await getUSerList(item.Id,'', 1, 10);
+        res.data.forEach(item=>{          
+          if (item.Id==id) {
+            content.mark = item.mark
+          }
+        })
+        console.log(content);
+        
+        socket.to(item.OutTradeNo).emit("sendCommunity", content);
+      });
+    } catch (err) {
+      console.log(err);
+    }
+  });
+
+  socket.on("sendComment", async (data) => {
+    const { id, content } = data;
+    try {
+      const res = await getUserById(id)
+       if (res.state) {
+        console.log(res.data[0]);
+             socket.to(res.data[0].OutTradeNo).emit('sendComment',content)
+       }
+
+    } catch (error) {
+      console.log(error);
+    }
+  });
+
+  // 拨号
+  socket.on("call", async (data) => {
+    const { id, remoteId, roomId, callType } = data;
+    let queryResult = await getUserById(remoteId);
+    if (!queryResult.state) {
+      console.log("获取数据失败");
+      return;
+    }
+    let reciver = queryResult.data;
+    // 发送
+    socket
+      .to(reciver[0].OutTradeNo)
+      .emit("call", { remoteId: id, roomId, callType });
+  });
+
+  // 挂断
+  socket.on("reject", async (data) => {
+    console.log("对方挂断");
+    const { id, remoteId, roomId } = data;
+    let queryResult = await getUserById(remoteId);
+    if (!queryResult.state) {
+      console.log("获取数据失败");
+      return;
+    }
+    let reciver = queryResult.data;
+    // 发送
+    socket.to(reciver[0].OutTradeNo).emit("reject", { remoteId: id, roomId });
+  });
+  // 接通
+  socket.on("accept", async (data) => {
+    console.log("接通");
+    const { id, remoteId, roomId } = data;
+    let queryResult = await getUserById(remoteId);
+    if (!queryResult.state) {
+      console.log("获取数据失败");
+      return;
+    }
+    let reciver = queryResult.data;
+    // 发送
+    socket.to(reciver[0].OutTradeNo).emit("accept", { remoteId: id, roomId });
+  });
+
+  //修改信息阅读状态
+  socket.on("changeMsgRead", async (data) => {
+    try {
+      let queryResult = await getUnReadContent(data.SendId, data.ReciverId);
+      if (queryResult.state && queryResult.data.length > 0) {
+        queryResult.data.map((x) => {
+          updateContentReadFlagById(x.Id);
+        });
+      }
+    } catch (err) {
+      console.log(err.message);
+    }
+  });
+  // 通过好友认证
+  socket.on("addFriend", async (data) => {
+    try {
+      let queryResult = await getUserById(data.friendId);
+      let queryResult3 = await getUserById(data.userId);
+      if (!queryResult.state) {
+        console.log("获取数据失败");
+        return;
+      }
+      let reciver = queryResult.data;
+      let reciver2 = queryResult3.data;
+      reciver2[0].mark = data.mark;
+      delete reciver2[0].Password;
+      delete reciver2[0].HistorySessionList;
+      // 返回好友信息
+      socket.to(reciver[0].OutTradeNo).emit("userInfo", reciver2[0]);
+      // // 回复对端说已经通过验证
+      // const Conversition = {
+      //   SendId: data.userId,
+      //   ReciverId: data.friendId,
+      //   Content: "<p>oi,我同意你的好友申请。</p>",
+      //   Type: "0",
+      //   State: "1",
+      //   NoCode: String(Date.now()),
+      //   CreateDateUtc: nowTime(),
+      //   Title: "",
+      //   Description: "",
+      //   Label: "",
+      //   Thumbnail: "",
+      //   ReadFlag: "1",
+      //   Avatar: reciver2[0].Avatar,
+      //   SoundStatus: "0",
+      //   byType: "0",
+      // };
+      // let result = await insertContent(Conversition); // 在数据库中先插入聊天内容
+      // if (reciver.length > 0) {
+      //   socket.to(reciver[0].OutTradeNo).emit("reviceMsg", Conversition); // 推送
+      // }
+      // socket.emit("changMsgState", Conversition);
+      // // 将发送者的会话存储到接收者的历史会话中
+      // let queryResult2 = await getOneHistorySession(data.friendId, data.userId);
+      // if (queryResult2.state && queryResult2.data.length == 0) {
+      //   let historySession = {
+      //     FormId: data.userId,
+      //     Name: reciver2[0].Name,
+      //     NickName: reciver2[0].NickName,
+      //     PersonalitySign: reciver2[0].PersonalitySign || null,
+      //     Mobile: reciver2[0].Mobile || null,
+      //     Region: reciver2[0].Region || null,
+      //     Avatar: reciver2[0].Avatar,
+      //     Email: reciver2[0].Email,
+      //     ById: data.friendId,
+      //   };
+      //   await insertHistorySession(historySession);
+      //   // 将该会话回复给对端用户
+      //   const result = await getOneHistorySession(data.friendId, data.userId);
+      //   socket.to(reciver[0].OutTradeNo).emit("insertSession", result.data[0]);
+      // }
+    } catch (error) {
+      console.log(error);
+    }
+  });
+  socket.on("disconnect", async () => {
+    let queryResult = await getUserByOutTradeNo(socket.id);
+    if (queryResult.state && queryResult.data.length > 0) {
+      updateUserOnlineStateById(queryResult.data[0].Id, false);
+    }
+  });
+});
+
+// 视频通话服务器
+
+const call_io = io.of("/call");
+const {
+  handle_answer,
+  handle_candidate,
+  handle_join,
+  handle_leave,
+  handle_offer,
+} = require("../tools/webRTC/js/handle_function");
+const SINGNAL_TYPE_IMPART = "impart";
+const SINGNAL_TYPE_JOIN = "join"; //主动加入房间
+const SINGNAL_TYPE_LEAVE = "leave"; //主动离开房间
+const SINGNAL_TYPE_OFFER = "offer"; //offer发送offer给对端peer
+const SINGNAL_TYPE_ANSWER = "answer"; //answer发送offer给对端peer
+const SINGNAL_TYPE_CANDIDATE = "candidate"; //candidate发送candidate给对端peer
+
+call_io.on("connection", (socket) => {
+  socket.emit(
+    "call-server",
+    JSON.stringify({ cmd: SINGNAL_TYPE_IMPART, msg: "连接成功" })
+  );
+  socket.on("call-client", (str) => {
+    const JSON_MSG = JSON.parse(str);
+    switch (JSON_MSG.cmd) {
+      case SINGNAL_TYPE_JOIN:
+        handle_join(JSON_MSG, socket);
+        break;
+      case SINGNAL_TYPE_LEAVE:
+        handle_leave(JSON_MSG);
+        break;
+      case SINGNAL_TYPE_OFFER:
+        handle_offer(JSON_MSG);
+        break;
+      case SINGNAL_TYPE_ANSWER:
+        handle_answer(JSON_MSG);
+        break;
+      case SINGNAL_TYPE_CANDIDATE:
+        handle_candidate(JSON_MSG);
+        break;
+    }
+  });
+  socket.on("disconnect", (socket) => {
+    console.log(socket);
+
+    // setTimeout(() => socket.disconnect(true), 5000);
+  });
+  socket.on("error", (err) => {
+    console.log(`出错：\n${err}`);
+  });
+});

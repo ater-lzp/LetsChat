@@ -1,0 +1,59 @@
+@font-face {
+  font-family: "letschat"; /* Project id 4752680 */
+  src: url('iconfont.woff2?t=1732084269428') format('woff2'),
+       url('iconfont.woff?t=1732084269428') format('woff'),
+       url('iconfont.ttf?t=1732084269428') format('truetype');
+}
+
+.letschat {
+  font-family: "letschat" !important;
+  font-size: 16px;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.letschat-tel:before {
+  content: "\e61e";
+}
+
+.letschat-wenjian:before {
+  content: "\e631";
+}
+
+.letschat-daxiao:before {
+  content: "\e63e";
+}
+
+.letschat-shipintonghua:before {
+  content: "\e70e";
+}
+
+.letschat-yuyintonghua1:before {
+  content: "\e642";
+}
+
+.letschat-video-call:before {
+  content: "\e6bb";
+}
+
+.letschat-shezhi:before {
+  content: "\e60f";
+}
+
+.letschat-a-Grinning-face-with-open-mouthzhangzuixiao:before {
+  content: "\e6ba";
+}
+
+.letschat-pengyouquan:before {
+  content: "\e600";
+}
+
+.letschat-xiaoxi:before {
+  content: "\e612";
+}
+
+.letschat-caidantubiao-tongxunlu-xuanzhong:before {
+  content: "\e65e";
+}
+
